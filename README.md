@@ -93,7 +93,7 @@ pipeline {
 Git checkout → Docker build → Select local image → Docker Hub login → Tag if needed → Push
 ```
 
-The build tags the image as `docker.io/<namespace>/<name>:<tag>`. If the build namespace matches the Docker Hub credential username, omit `sourceNamespace`. Push first looks for that namespaced image and falls back to the old bare local tag. Set `sourceNamespace` explicitly when those namespaces differ. Build and push must use the same Docker engine.
+The build tags the image as `docker.io/<namespace>/<name>:<tag>`. If the build namespace matches the Docker Hub credential username, omit `sourceNamespace`. Push requires the exact namespaced local image and fails before authentication if it is absent. Use a unique build tag and an isolated Docker engine to avoid reusing an existing image. Set `sourceNamespace` explicitly when those namespaces differ. Build and push must use the same Docker engine.
 
 ## Security considerations
 
