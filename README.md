@@ -28,7 +28,7 @@ Each file in `vars/` implements a `call` method. Jenkins exposes the file name w
 | --- | --- |
 | `clone(String url, String branch)` | Calls the Jenkins `git` step with the repository URL and branch. The wrapper takes no credential ID. |
 | `docker_build(String ProjectName, String ImageTag, String DockerHubUser)` | Runs a Docker build with the workspace as its context and tags the image `DockerHubUser/ProjectName:ImageTag`. |
-| `docker_push(Map config = [:])` | Requires `imageName`. Defaults `imageTag` to `latest` and `credentials` to `DockerHubCred`. Logs in with a Jenkins username/password credential, retags the local `imageName:imageTag`, and pushes to the bound username’s Docker Hub namespace. |
+| `docker_push(Map config = [:])` | Publishes a local image to Docker Hub. Requires `imageName`. `imageTag` defaults to `latest` and `credentials` defaults to `DockerHubCred`. Set `sourceNamespace` for images built under a different namespace. |
 | `hello()` | Writes `Hello Dosto` to the build log. |
 
 ## Prerequisites
@@ -77,11 +77,10 @@ pipeline {
         }
         stage('Publish') {
             steps {
-                // Provide the local tag expected by docker_push.
-                sh 'docker tag example-docker-user/demo-app:1.0.0 demo-app:1.0.0'
                 docker_push(imageName: 'demo-app',
                             imageTag: '1.0.0',
-                            credentials: 'DockerHubCred')
+                            credentials: 'DockerHubCred',
+                            sourceNamespace: 'example-docker-user')
             }
         }
     }
@@ -91,28 +90,22 @@ pipeline {
 ## Docker build and publishing workflow
 
 ```text
-Git checkout → Docker build → Add unqualified local tag → Docker Hub login → Retag and push
+Git checkout → Docker build → Select local image → Docker Hub login → Tag if needed → Push
 ```
 
-The build step produces `example-docker-user/demo-app:1.0.0`. The explicit tag command also creates `demo-app:1.0.0`, which is the source tag the push function expects. The push destination is `<credential-username>/demo-app:1.0.0`. Use the same version throughout and pass the bare repository name as `imageName`. A namespaced `imageName` would also be prefixed with the credential username by the push step.
+The build tags the image as `docker.io/<namespace>/<name>:<tag>`. If the build namespace matches the Docker Hub credential username, omit `sourceNamespace`. Push requires the exact namespaced local image and fails before authentication if it is absent. Use a unique build tag and an isolated Docker engine to avoid reusing an existing image. Set `sourceNamespace` explicitly when those namespaces differ. Build and push must use the same Docker engine.
 
 ## Security considerations
 
-- The current push function uses `withCredentials` and `--password-stdin`, but interpolates the bound credentials into a Groovy double-quoted shell string. The expanded command can contain the token before the shell runs, and shell metacharacters in credentials can affect parsing. Log masking is not a substitute for avoiding interpolation.
-- Before production use, use a single-quoted Groovy shell string and let the shell expand quoted credential environment variables. Prefer `printf` over `echo` to pass the token to standard input, and disable shell tracing around authentication.
-- Treat image names, tags, and namespaces as trusted inputs. The current code interpolates them into shell commands without validation. Use scoped credentials and isolated agents, and avoid sharing Docker login state between unrelated jobs.
+- The push step uses Jenkins Credentials Binding, quoted shell expansion, and Docker's `--password-stdin`. Shell tracing is disabled before credentials are expanded.
+- Docker authentication uses a temporary configuration directory that is cleaned up when the shell exits. Use isolated agents and a scoped Docker Hub token.
+- Image names must be bare lowercase repository names. Tags must be 1–128 characters and follow Docker's tag syntax.
 
 ## Known limitations
 
-- Build and push use different local tag conventions and need the additional tag shown above.
-- The build step assumes a root Dockerfile. The push step targets Docker Hub and derives the destination namespace from the credential username.
-- The checkout wrapper cannot specify a Git credential ID. The library includes no automated tests, image scanning, deployment, or Docker login cleanup.
-
-## Future improvements
-
-- Use one image reference convention for build and push, and validate names, tags, and namespaces.
-- Harden credential handling and isolate or clean up Docker authentication state.
-- Add automated Groovy step tests and a smoke pipeline that publishes to a disposable Docker Hub repository.
+- Use a dedicated Linux agent with a locally configured Docker engine. Push uses a fresh Docker CLI configuration and therefore cannot rely on a custom context stored in the default Docker config directory.
+- The checkout wrapper does not take a Git credential ID. The library does not include image scanning or deployment.
+- The Jenkinsfile is an example. Validate it on your Jenkins agent before publishing an image.
 
 ## Author
 
