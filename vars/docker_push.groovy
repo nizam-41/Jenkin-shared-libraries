@@ -28,10 +28,8 @@ def call(Map config = [:]) {
                 destination="docker.io/$DOCKERHUB_USER/$IMAGE_NAME:$IMAGE_TAG"
                 if [ -n "$SOURCE_NAMESPACE" ]; then
                     source="$SOURCE_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
-                elif docker image inspect "$destination" >/dev/null 2>&1; then
-                    source="$destination"
                 else
-                    source="$IMAGE_NAME:$IMAGE_TAG"
+                    source="$destination"
                 fi
                 docker image inspect "$source" >/dev/null
                 if [ "$source" != "$destination" ]; then
